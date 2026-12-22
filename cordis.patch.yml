@@ -1,0 +1,17 @@
+# 思考路由器：按每次请求的难度自动设置本地千问的 reasoning effort。
+#
+# 默认配置写在 index.js 的 DEFAULTS 里；需要覆盖时取消下面 config 的注释。
+# - id 必须稳定，profile 用它来标记启用/停用。
+- insert:
+    - id: think-router
+      name: dsh-plugin-think-router
+      # config:
+      #   enabled: true
+      #   providers: [qwen4-uncensored, qwen4-local, qwen4-lan, strata-local]
+      #   models: []              # 留空 = 以上 provider 的全部模型
+      #   triggerEffort: high     # 只有没选或选了 high 的请求才自动调节；设 null = 始终接管
+      #   autoXHighScore: 7       # 重信号累计达到多少分才升到 xhigh
+      #   log: true
+      #   logFile: ''             # 留空 = 用户主目录下 .dsh/think-router.jsonl；也可以写绝对路径
+      #   maxLogBytes: 2097152
+      #   debugPreview: false     # true 时日志里多存 160 字提问预览

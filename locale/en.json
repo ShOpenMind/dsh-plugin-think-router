@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Think Router",
+    "description": "Chooses the reasoning effort per request for local Qwen models: fast answers for chat, translation and lookups; deep thinking only for hard problems.",
+    "detail": "docs/DETAIL.md"
+  }
+}

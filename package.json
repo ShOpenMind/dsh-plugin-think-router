@@ -1,0 +1,58 @@
+{
+  "name": "dsh-plugin-think-router",
+  "version": "0.1.0",
+  "description": "思考路由器：按每次请求的难度自动设置本地千问的 reasoning effort——简单任务关闭思考，难题才深度思考。",
+  "type": "module",
+  "author": {
+    "name": "ShOpenMind",
+    "url": "https://github.com/ShOpenMind"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShOpenMind/dsh-plugin-think-router.git"
+  },
+  "homepage": "https://github.com/ShOpenMind/dsh-plugin-think-router#readme",
+  "bugs": {
+    "url": "https://github.com/ShOpenMind/dsh-plugin-think-router/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "dsh-plugin",
+    "dsh-bundle",
+    "reasoning-effort",
+    "thinking",
+    "qwen",
+    "local-llm"
+  ],
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.1",
+    "node": ">=22"
+  },
+  "license": "MIT"
+}
