@@ -11,6 +11,8 @@
       #   models: []              # 留空 = 以上 provider 的全部模型
       #   triggerEffort: high     # 只有没选或选了 high 的请求才自动调节；设 null = 始终接管
       #   autoXHighScore: 7       # 重信号累计达到多少分才升到 xhigh
+      #   minEffort: off          # 自动判定的最低档位（off/low/high/xhigh），低于它会被抬起
+      #   maxEffort: xhigh        # 自动判定的最高档位（off/low/high/xhigh），高于它会被压回；与 minEffort 冲突时以它为准
       #   log: true
       #   logFile: ''             # 留空 = 用户主目录下 .dsh/think-router.jsonl；也可以写绝对路径
       #   maxLogBytes: 2097152

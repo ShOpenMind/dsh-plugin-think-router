@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-think-router",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "思考路由器：按每次请求的难度自动设置本地千问的 reasoning effort——简单任务关闭思考，难题才深度思考。",
   "type": "module",
   "author": {
@@ -27,6 +27,9 @@
     "local-llm"
   ],
   "main": "index.js",
+  "bin": {
+    "think-router": "bin/think-router.mjs"
+  },
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
@@ -35,11 +38,13 @@
   "files": [
     "index.js",
     "lib",
+    "bin",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
     "icon.svg",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "dsh": {

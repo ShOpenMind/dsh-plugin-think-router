@@ -311,3 +311,28 @@ test('a tool failure nudges a light request from off to low through the waterfal
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('minEffort / maxEffort clamp routed decisions and are recorded in the log', async () => {
+  const dir = tempDir()
+  try {
+    const minLog = path.join(dir, 'min.jsonl')
+    const lifted = harness({ logFile: minLog, minEffort: 'low' })
+    assert.deepEqual(await collect(lifted.stream(baseOptions())), [{ type: 'text', text: 'answer via low' }])
+    assert.equal(lifted.calls.length, 1)
+    const liftedEntry = readLog(minLog)[0]
+    assert.equal(liftedEntry.effort, 'low')
+    assert.equal(liftedEntry.action, 'override')
+    assert.ok(liftedEntry.reasons.includes('clamp:min'))
+
+    const maxLog = path.join(dir, 'max.jsonl')
+    const capped = harness({ logFile: maxLog, maxEffort: 'low' })
+    const messages = [{ role: 'user', source: { kind: 'user' }, content: '请证明根号 2 是无理数' }]
+    assert.deepEqual(await collect(capped.stream(baseOptions({ messages }))), [{ type: 'text', text: 'answer via low' }])
+    assert.equal(capped.calls.length, 1)
+    const cappedEntry = readLog(maxLog)[0]
+    assert.equal(cappedEntry.effort, 'low')
+    assert.ok(cappedEntry.reasons.includes('clamp:max'), cappedEntry.reasons.join(','))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

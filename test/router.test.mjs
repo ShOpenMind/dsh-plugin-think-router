@@ -82,6 +82,37 @@ test('plain lookups, reads and simple commands are off', () => {
   assert.equal(effortOf('Read the file config.json and show me its contents'), 'off')
 })
 
+test('a generic "look at this" is a weak hint, not proof of mechanical retrieval', () => {
+  const small = classifyText('帮我看看这段代码')
+  assert.equal(small.effort, 'low')
+  assert.ok(small.reasons.includes('light:inspect'), small.reasons.join(','))
+  assert.ok(!small.reasons.includes('light:retrieval'), small.reasons.join(','))
+  assert.equal(effortOf('看一下今天天气怎么样'), 'low')
+  assert.equal(effortOf('Can you take a look at this?'), 'low')
+  // Explicit mechanical artifact lookups still switch thinking off.
+  for (const text of ['看看日志', '查看一下配置文件', '查看一下表格', '看看文件里是什么语言']) {
+    assert.equal(effortOf(text), 'off', text)
+  }
+})
+
+test('forecasts, divination and advice requests get dedicated heavy signals', () => {
+  const cases = [
+    ['看一下近几年的运势。', 'heavy:forecast'],
+    ['使用八字和紫微等玄学工具详细推演一下未来三年的运势', 'heavy:forecast'],
+    ['详细分析一下这几年的运势和可能发生的事情', 'heavy:forecast'],
+    ['明年要注意什么？详细分析一下', 'heavy:advice'],
+    ['What should I watch out for next year? Analyze it in detail.', 'heavy:advice'],
+  ]
+  for (const [text, reason] of cases) {
+    const r = classifyText(text)
+    assert.ok(r.effort === 'high' || r.effort === 'xhigh', `${text} → ${r.effort} (${r.reasons.join(',')})`)
+    assert.ok(r.reasons.includes(reason), `${text}: ${r.reasons.join(',')}`)
+  }
+  // The word "look" no longer drags these forecasts down to off.
+  assert.equal(effortOf('看一下近几年的运势。'), 'high')
+  assert.equal(effortOf('看看我的八字和流年'), 'high')
+})
+
 test('simple explanations and explicit brevity requests are low', () => {
   assert.equal(effortOf('什么是闭包？'), 'low')
   assert.equal(effortOf('现在几点？'), 'low')
@@ -130,6 +161,37 @@ test('no-signal prompts stay conservative at high', () => {
     assert.equal(r.effort, 'high', `${text} → ${r.effort} (${r.reasons.join(',')})`)
     assert.ok(r.reasons.includes('no-signal'), text)
   }
+})
+
+test('minEffort and maxEffort clamp automatic decisions, ceiling wins on conflict', () => {
+  const lifted = classifyText('你好', { minEffort: 'low' })
+  assert.equal(lifted.effort, 'low')
+  assert.ok(lifted.reasons.includes('trivial-chat'))
+  assert.ok(lifted.reasons.includes('clamp:min'))
+
+  const deepPrompt = '证明并分析这个动态规划算法的时间复杂度，并推导下界'
+  assert.equal(effortOf(deepPrompt), 'xhigh')
+  const capped = classifyText(deepPrompt, { maxEffort: 'high' })
+  assert.equal(capped.effort, 'high')
+  assert.ok(capped.reasons.includes('clamp:max'))
+
+  const conflict = classifyText('深度分析这道题', { minEffort: 'xhigh', maxEffort: 'low' })
+  assert.equal(conflict.effort, 'low')
+  assert.ok(conflict.reasons.includes('clamp:max'))
+
+  const untouched = classifyText('分析一下这个方案的优缺点', { minEffort: 'off', maxEffort: 'xhigh' })
+  assert.equal(untouched.effort, 'high')
+  assert.ok(!untouched.reasons.some(r => r.startsWith('clamp:')))
+})
+
+test('the effort ceiling also caps tool-failure escalation', () => {
+  const messages = [user('帮我读一下这个文件'), tool('Error: ENOENT no such file', { isError: true })]
+  const capped = decide({ messages }, { maxEffort: 'off' })
+  assert.equal(capped.effort, 'off')
+  assert.ok(capped.reasons.includes('clamp:max'), capped.reasons.join(','))
+  const lifted = decide({ messages: [user('帮我读一下这个文件'), tool('ok')] }, { minEffort: 'low' })
+  assert.equal(lifted.effort, 'low')
+  assert.ok(lifted.reasons.includes('clamp:min'), lifted.reasons.join(','))
 })
 
 test('explicit fast directives switch thinking off, overriding heavy signals', () => {
@@ -328,6 +390,8 @@ test('resolveConfig merges partial overrides over DEFAULTS', () => {
   assert.ok(defaults.providers.includes('strata-local'))
   assert.deepEqual(defaults.models, [])
   assert.equal(defaults.triggerEffort, 'high')
+  assert.equal(defaults.minEffort, 'off')
+  assert.equal(defaults.maxEffort, 'xhigh')
   assert.equal(defaults.log, true)
   assert.equal(defaults.debugPreview, false)
   assert.ok(defaults.logFile.endsWith('think-router.jsonl'))
@@ -338,6 +402,8 @@ test('resolveConfig merges partial overrides over DEFAULTS', () => {
     models: ['qwen-7b', 42],
     triggerEffort: null,
     autoXHighScore: 5,
+    minEffort: 'low',
+    maxEffort: 'high',
     log: false,
     logFile: 'C:/tmp/decisions.jsonl',
     maxLogBytes: 1234,
@@ -348,14 +414,18 @@ test('resolveConfig merges partial overrides over DEFAULTS', () => {
   assert.deepEqual(custom.models, ['qwen-7b'])
   assert.equal(custom.triggerEffort, null)
   assert.equal(custom.autoXHighScore, 5)
+  assert.equal(custom.minEffort, 'low')
+  assert.equal(custom.maxEffort, 'high')
   assert.equal(custom.log, false)
   assert.equal(custom.logFile, 'C:/tmp/decisions.jsonl')
   assert.equal(custom.maxLogBytes, 1234)
   assert.equal(custom.debugPreview, true)
 
-  const invalid = resolveConfig({ providers: [], triggerEffort: '', autoXHighScore: -1, maxLogBytes: 0 })
+  const invalid = resolveConfig({ providers: [], triggerEffort: '', autoXHighScore: -1, maxLogBytes: 0, minEffort: 'medium', maxEffort: 'max' })
   assert.deepEqual(invalid.providers, [...DEFAULTS.providers])
   assert.equal(invalid.triggerEffort, 'high')
   assert.equal(invalid.autoXHighScore, DEFAULTS.autoXHighScore)
   assert.equal(invalid.maxLogBytes, DEFAULTS.maxLogBytes)
+  assert.equal(invalid.minEffort, DEFAULTS.minEffort)
+  assert.equal(invalid.maxEffort, DEFAULTS.maxEffort)
 })

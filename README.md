@@ -6,10 +6,17 @@
 
 - 寒暄、翻译、润色、总结、查文件、列目录 → **off：不思考，直接答**，首字更快。
 - 概念解释、简单问答 → **low：想一点点**。
-- 写代码、修 bug、做设计、证数学题、读论文 → **high：正常大思考**。
+- 写代码、修 bug、做设计、证数学题、读论文、推演/运势/择日等研判类请求 → **high：正常大思考**。
 - 明确要求深想，或一道题同时踩中多个硬核领域 → **xhigh：最深档**。
 
 它不改模型权重、不改 Strata 启动参数，只在 DSH 的 `llm/stream` 瀑布上，按每次请求重写 `reasoningEffort` 字段。同一场对话里，上一句是翻译、下一句是架构设计，也会各用各的档位。
+
+## 0.2.0 新东西
+
+- **修掉「看一下 → 关思考」的一刀切误判**：真实日志里「看一下近几年的运势。」曾被判 `off`。现在 `看看 / 看一下 / 检查一下` 只是弱轻信号 `inspect`（小任务给 `low`），只有明确的机械读取（读文件/看日志/看配置/git status 等）才是强检索 `off`；大段代码仍由 `large-context` 抬到 `high`。
+- **新增 `forecast`（运势/命理/八字/紫微/占星/塔罗/推演/预测…）与 `advice`（要注意什么/该不该/怎么选/如何规划…）两个重信号**，并扩充了推理、研判等分析词。
+- **思考档位上下限**：配置 `minEffort` / `maxEffort` 可给自动判定加地板和天花板（比如只想省钱设 `maxEffort: high`）。
+- **新增离线调参 CLI**：`node bin/think-router.mjs explain "…"` 看某句话会怎么判；`node bin/think-router.mjs stats` 聚合真实日志。
 
 ## 四档怎么分
 
@@ -17,7 +24,7 @@
 | --- | --- | --- | --- |
 | `off` | `reasoningEffort: 'off'`（模板关闭 thinking） | 秒回，没有思考链 | 「你好」「谢谢」「OK」「把这句话翻译成英文：…」「总结下面这段」「帮我写封请假邮件」「列出当前目录下的文件」「读一下 /tmp/a.txt」 |
 | `low` | `reasoningEffort: 'low'` | 短思考，适合小问题 | 「什么是闭包？」「现在几点？」「用一句话说明 HTTP 和 HTTPS 的区别」 |
-| `high` | `reasoningEffort: 'high'` | 正常大思考 | 「帮我写一个 Python 脚本读取 CSV 并统计平均值」「帮我修复这个 bug：TypeError…」「设计一个高并发消息队列，讨论取舍」「证明根号 2 是无理数」 |
+| `high` | `reasoningEffort: 'high'` | 正常大思考 | 「帮我写一个 Python 脚本读取 CSV 并统计平均值」「帮我修复这个 bug：TypeError…」「设计一个高并发消息队列，讨论取舍」「证明根号 2 是无理数」「看一下近几年的运势。」「帮我看看这段代码有什么问题」 |
 | `xhigh` | `reasoningEffort: 'xhigh'` | 最深档 | 「深度思考：证明根号 2 是无理数」「请仔细思考并深入分析：证明并推导这个动态规划算法的复杂度」；或自动累计得分 ≥ 7 的多信号难题，如「对比分析 PostgreSQL 和 MySQL 在事务隔离上的优缺点」 |
 
 **说人话的开关：**
@@ -80,6 +87,38 @@ Get-Content "$env:USERPROFILE\.dsh\think-router.jsonl" -Tail 5
 
 日志超过 `maxLogBytes`（默认 2 MB）会轮转成 `think-router.jsonl.1`。日志写失败绝不会影响模型调用。
 
+## 离线调参：`think-router` CLI
+
+仓库自带零依赖命令行，不调用模型、不改配置，只运行路由器规则或聚合日志：
+
+```powershell
+# 这句话会被分到哪档？为什么？
+node bin/think-router.mjs explain "看一下近几年的运势。"
+
+# 调参预演：假如把上限压到 high，这句难题会怎么判？
+node bin/think-router.mjs explain --max-effort high "证明并分析这个动态规划算法的时间复杂度，并推导下界"
+node bin/think-router.mjs explain --json "帮我看看这段代码有什么问题"
+
+# 从标准输入读文本
+echo "帮我看看这段代码有什么问题" | node bin/think-router.mjs explain
+
+# 聚合决策日志：档位分布、接管率、原因排行
+node bin/think-router.mjs stats
+node bin/think-router.mjs stats --log "$env:USERPROFILE\.dsh\think-router.jsonl" --json
+```
+
+```
+$ node bin/think-router.mjs explain "看一下近几年的运势。"
+档位: high（深想）
+得分: 重信号 2 / 轻信号 1（自动升 xhigh 阈值 7，可通过配置 autoXHighScore 调整）
+原因: heavy:forecast, light:inspect
+重信号: forecast(+2)
+轻信号: inspect(+1)
+命中词: 运势、看一下
+```
+
+`explain` 还支持 `--min-effort`、`--max-effort`、`--auto-xhigh-score` 做 what-if 调参；`stats` 遇到日志缺失会友好提示，遇到损坏的 JSONL 行会忽略并在结果里报告 `malformed` 数量。
+
 ## 配置
 
 默认值在 `lib/router.js` 的 `DEFAULTS`。要覆盖就在 profile 的 `cordis.patch.yml` 里给 `think-router` 加 `config:`（插件包自带 `cordis.patch.yml` 里已有注释示例）：
@@ -93,6 +132,8 @@ Get-Content "$env:USERPROFILE\.dsh\think-router.jsonl" -Tail 5
     models: []                 # 留空 = 上述 provider 的全部模型；可填模型 id 精确限制
     triggerEffort: high        # 只接管未指定或等于该值的请求；null = 永远接管
     autoXHighScore: 7          # 重信号累计达到多少分自动升 xhigh
+    minEffort: off             # 自动判定的最低档位（off/low/high/xhigh）
+    maxEffort: xhigh           # 自动判定的最高档位；与 minEffort 冲突时以它为准
     log: true
     logFile: ''               # 留空 = 用户主目录下 .dsh/think-router.jsonl；也可填绝对路径
     maxLogBytes: 2097152
@@ -106,6 +147,8 @@ Get-Content "$env:USERPROFILE\.dsh\think-router.jsonl" -Tail 5
 | `models` | `[]` | 生效的模型白名单，空 = 全部 |
 | `triggerEffort` | `'high'` | 手动档位等于它才参与路由；其它手动档位直接放行；`null` 表示全部接管 |
 | `autoXHighScore` | `7` | 重信号累计分门槛 |
+| `minEffort` | `'off'` | 自动判定结果的地板；低于它会被抬起并记录 `clamp:min` |
+| `maxEffort` | `'xhigh'` | 自动判定结果的天花板；高于它会被压回并记录 `clamp:max`；与 `minEffort` 矛盾时上限优先 |
 | `log` | `true` | 是否写决定日志 |
 | `logFile` | 用户主目录下 `.dsh/think-router.jsonl` | JSONL 日志路径；环境变量 `DSH_THINK_ROUTER_LOG` 可改默认值 |
 | `maxLogBytes` | `2097152` | 超过后轮转为 `.1` |
@@ -119,14 +162,16 @@ Get-Content "$env:USERPROFILE\.dsh\think-router.jsonl" -Tail 5
 2. **显式指令**：最后出现的「不要思考/别深入思考/关闭深度思考/直接回答」等 → `off`；「深度思考/ultrathink」→ `xhigh`；「仔细思考/逐步分析」→ 至少 `high`，带着硬核信号时 `xhigh`。
 3. **重信号打分**（每个领域最多计一次）：
    - 数学 `math` 3 分、算法 `algorithm` 3 分、架构/取舍 `design` 3 分、调试/排错 `debug` 3 分；
-   - 性能优化 `optimize` 2 分、写代码/实现 `implement` 2 分、分析/对比/评估 `analysis` 2 分、并发/分布式/一致性 `systems` 2 分、安全 `security` 2 分、论文/机器学习/统计 `research` 2 分；
-   - 「为什么」`why` 1 分、细致/严谨/完整 `quality` 1 分；
+   - 性能优化 `optimize` 2 分、写代码/实现 `implement` 2 分、分析/推理/对比/评估 `analysis` 2 分、并发/分布式/一致性 `systems` 2 分、安全 `security` 2 分、论文/机器学习/统计 `research` 2 分、运势/命理/术数/推演/预测 `forecast` 2 分；
+   - 征求意见 `advice` 1 分（要注意什么、该不该、要不要、怎么选、如何规划、给点建议…）；「为什么」`why` 1 分；细致/严谨/完整 `quality` 1 分（「详细推演/详细预测/详细评估…」也算）；
    - 明确在**写代码**（「写一个 Python 脚本」「写个函数」「写一个微信小程序」「写个 SQL 查询」）算 `implement`；明确在**写文章**（「写一篇关于函数的文章」「写一首诗」「写一封请假邮件」）算轻任务 `writing`，不会被「函数」「文章」误伤。
-4. **强轻任务**（翻译、总结、摘要、概括、润色、改写、精简、校对、正式/简洁改写、写邮件/文章/诗/文案、小改错别字、读取/查看/列出/搜索/git status 等）→ 只要**指令本身**没踩中重信号，直接 `off`。即使粘来一大段代码让翻译或总结，代码块里的 `algorithm`、`proof` 等字眼不会把档位抬高。
-   - 但「帮我看看这段代码：<一大段代码>」这种只有查看、没有明确任务的，代码 > 200 字或正文 > 300 字时按 `large-context` 升到 `high`。
-5. **弱轻信号**（「什么是…」「介绍一下」「现在几点」、要求「简短/一句话/不要解释」）→ 独立出现时 `low`，压不过任何重信号。
+4. **强轻任务**（翻译、总结、摘要、概括、润色、改写、精简、校对、正式/简洁改写、写邮件/文章/诗/文案、小改错别字，以及明确读取文件/看日志/看配置/看表格/git status/列出目录等机械检索）→ 只要**指令本身**没踩中重信号，直接 `off`。即使粘来一大段代码让翻译或总结，代码块里的 `algorithm`、`proof` 等字眼不会把档位抬高。
+   - 泛泛的「看看 / 看一下 / 检查一下」不算机械检索，只是弱轻信号 `inspect`（给 `low`）；所以「帮我看看这段代码有什么问题」会命中 `debug` 给 `high`，「看一下近几年的运势」会命中 `forecast` 给 `high`。
+   - 「帮我看看这段代码：<一大段代码>」这种只有查看、没有明确任务的，代码 > 200 字或正文 > 300 字时按 `large-context` 升到 `high`。
+5. **弱轻信号**（「什么是…」「介绍一下」「现在几点」、要求「简短/一句话/不要解释」、泛泛的 `inspect`）→ 独立出现时 `low`，压不过任何重信号。
 6. **重信号得分**：≥ 2 → `high`；≥ `autoXHighScore`（默认 7）→ `xhigh`；恰好 1 分 → `low`。
 7. **什么都没命中** → 保守回退 `high`（DSH 的默认档位，不认识的任务不贸然关思考）。
+8. **上下限夹逼**：自动判定结果（包括寒暄、工具失败升级后的最终档位）低于 `minEffort` 会被抬起（`clamp:min`），高于 `maxEffort` 会被压回（`clamp:max`）；两者矛盾时以 `maxEffort` 上限为准。
 
 ### 工具结果也会影响下一轮
 
@@ -152,17 +197,19 @@ cd dsh-plugin-think-router
 node --test "test/*.test.mjs"
 ```
 
-当前 44 个测试全部通过：`test/router.test.mjs`（30 个，判定引擎与边界）和 `test/plugin.test.mjs`（14 个，用假的 Cordis ctx + 假适配器模拟 `llm/stream` 瀑布，覆盖不循环重入、冻结 options、手动档位放行、provider/model/purpose 过滤、日志写入与轮转、失败放行、工具失败升级等）。
+当前 55 个测试全部通过：`test/router.test.mjs`（34 个，判定引擎、夹逼与边界）、`test/plugin.test.mjs`（15 个，用假的 Cordis ctx + 假适配器模拟 `llm/stream` 瀑布，覆盖不循环重入、冻结 options、手动档位放行、provider/model/purpose 过滤、日志写入与轮转、失败放行、工具失败升级、上下限夹逼等）和 `test/bin.test.mjs`（6 个，CLI explain/stats/help/version 与错误日志容错）。
 
 ```
 think-router/
 ├─ index.js              # Cordis 插件入口：llm/stream 路由、日志、失败放行
 ├─ lib/router.js         # 纯函数判定引擎：信号、指令、得分、工具失败、配置合并
+├─ bin/think-router.mjs  # 零依赖 CLI：explain 离线预演、stats 日志聚合
 ├─ cordis.patch.yml      # DSH bundle patch（带注释的配置示例）
 ├─ package.json          # dsh.bundle.patch、exports、files
 ├─ locale/{zh,en}.json   # 插件列表里的名称与描述
 ├─ icon.svg              # 仪表盘图标
 ├─ LICENSE               # MIT
+├─ CHANGELOG.md          # 版本更新记录
 ├─ docs/DETAIL.md        # 设计细节
 ├─ .github/workflows/    # CI：Ubuntu + Windows 跑测试
 └─ test/*.test.mjs       # node:test 零依赖测试
@@ -170,6 +217,6 @@ think-router/
 
 ## 已知边界
 
-- 判定是**可解释的中英文关键词 + 结构启发式**，不是再训一个分类器；措辞特别隐晦的请求可能落回保守的 `high`。命中原因在日志 `reasons` 里，调信号去 `lib/router.js` 即可。
+- 判定是**可解释的中英文关键词 + 结构启发式**，不是再训一个分类器；措辞特别隐晦的请求可能落回保守的 `high`。命中原因在日志 `reasons` 里，调信号去 `lib/router.js` 即可；改完用 `node bin/think-router.mjs explain "…"` 离线验证，用 `stats` 看线上分布。
 - 只看最后一条真人消息的文本；粘贴在消息里的超长代码只用于「查看类任务的大上下文」判断，不读工具返回的内容去改档（工具结果只分成功/失败）。
 - 它决定的是 **DSH 请求里的 `reasoningEffort`**，最终是否以及如何思考仍由千问模板和 Strata 服务端执行。
