@@ -237,9 +237,17 @@ DEEP 命中时若重信号得分 ≥ 4 给 `xhigh`，否则 `high`；MAX 一律 
 - `clipForMatch` 对超过 16000 字的正文只取头 10000 + 尾 5000 字做信号匹配，中间部分只计入长度；极端情况中段才有关键词可能漏判，会落回保守 `high`。
 - 泛泛的「看看 / 看一下 / 检查一下」只给 `inspect` 弱信号（`low`）；只有明确的机械读取对象才命中强 `retrieval`（`off`）。如果用户「看看」一大段代码，由 `large-context` 升 `high`，不会仅因字数升 `xhigh`。
 - 工具失败识别只看文本形态；部分自定义工具的纯文本报错若不含上述特征可能漏报（不会误升，最多少升一次）。
-- 插件只改 DSH 请求的 `reasoningEffort`；如果 DSH 某版本不再用 `llm/stream`、或适配器忽略该字段，路由日志仍会记录决定但效果取决于宿主版本。已在当前 DSH（0.3.0-rc.4）的 pi-ai/qwen4_dialect 链路上核对字段名。
+- 插件只改 DSH 请求的 `reasoningEffort`；如果 DSH 某版本不再用 `llm/stream`、或适配器忽略该字段，路由日志仍会记录决定但效果取决于宿主版本。已在 DSH `0.4.0-rc.1` 上对照源码核对 `GenerateOptions`（`provider / model / reasoningEffort / messages / purpose / sessionId`）、`LlmRuntime.stream` 的 `ctx.waterfall(this, 'llm/stream', options, …)` 分发与嵌套 `ctx.llm.stream(rerouted)` 重入；真实 pi-ai/qwen4_dialect 链路对字段的接受情况仍需在线验证（上一版 `0.3.0-rc.4` 上核对过字段名）。
 - 目前不改非本地 provider（DeepSeek 等）；它们的思考档位仍由 DSH 自己决定。
 
 ## v0.2.0 离线调参 CLI
 
 `bin/think-router.mjs` 与路由器共享 `lib/router.js`，不联网、不读配置：`explain` 接受位置参数、`--` 后参数或 stdin 文本，支持 `--json`、`--min-effort`、`--max-effort`、`--auto-xhigh-score`；`stats` 读取 JSONL 决策日志（默认与插件同路径，可用 `--log` 或 `DSH_THINK_ROUTER_LOG` 覆盖），按档位、action、reasons 聚合，输出纯文本或 `--json`。日志缺失时给出提示并正常退出（退出码 0，JSON 中 `exists: false`、`total: 0`），损坏行计入 `malformed` 而不会让聚合失败；非法命令或档位参数退出 2。CLI 决策日志中的 `preview` 只来自日志本身（默认不记录），不会额外收集对话内容。
+
+## v0.2.1 与 DSH 0.4.0-rc.1 的兼容核对
+
+- `llm/stream` 仍是 `ctx.waterfall(this, 'llm/stream', options, next)` 的 waterfall；`LlmRuntime.stream` 里再调 `ctx.llm.stream(rerouted)` 会重新进入同一瀑布，`routing` WeakSet 保证只重路由一次。
+- `GenerateOptions.purpose` 对内部调用非空（标题、压缩等），插件继续以 `purpose !== undefined` 整体放行；`sessionId`、`signal`、`messages` 在新对象中原样保留。
+- `0.4.0-rc.1` 的 `dsh-llm/src/call-config.ts` 新增 `markAgentLoopRequest` / `isAgentLoopRequest`（进程内 WeakSet）：只有 agent loop 组装的原始请求对象带标记。插件重路由时 `{ ...options, reasoningEffort }` 生成新对象，不携带标记。核对当前安装包后，`llm/stream` 监听器里只有 `dsh-session-title` 消费该标记，且它以 `{ global: true, prepend: true }` 注册、在 `next()` 之前就处理了外层已标记的原始请求；因此正常挂载顺序下标题生成不受影响。若未来有监听器改为只在 `next()` 之后检查该标记，需要重新评估。
+- 其余 `llm/stream` 监听器（`dsh-session-checkpoint-policy`、`dsh-timeline`）依赖的 `sessionId`、`purpose`、`signal` 在新对象上保持不变，嵌套请求也能正常匹配。
+- 一次性契约验证（脚本未入库，依赖本机安装路径）：真实 cordis `Context` 挂载插件 + 安装包 `dsh-llm` 的 `markAgentLoopRequest` / `isAgentLoopRequest` + 假 LLM 适配器，9 项检查通过：等待 `llm` 注入后激活、真实 waterfall 重路由一次、冻结且已标记的请求原样透传、prepend 监听器观察到的外层/嵌套顺序、`purpose` 放行、手动 `off` 与非生效 provider 放行、流式错误透传与 WeakSet 清理、`enabled: false`。

@@ -1,5 +1,20 @@
 # 更新记录
 
+## 0.2.1 — 2026-12-27
+
+只更新宿主兼容范围与验证记录；路由规则、配置、日志格式和 CLI 行为与 0.2.0 完全相同，运行时代码无改动。
+
+### 兼容性
+
+- `engines.dsh` 从 `^0.3.0-rc.1` 升到 `^0.4.0-rc.1`（Node 仍要求 `>=22`）：接受 0.4.0-rc.1 / 0.4.0 / 0.4.x，不再声明 0.3.x。
+- 对照 DSH `0.4.0-rc.1` 源码核对插件用到的宿主面：`inject: ['llm']`、`ctx.on('llm/stream', …)` waterfall、`GenerateOptions.purpose / reasoningEffort / sessionId`、`ctx.llm.stream(rerouted)` 重入、`ctx.logger`。`LlmRuntime.stream` 仍经 `ctx.waterfall(this, 'llm/stream', options, …)` 分发，嵌套 `ctx.llm.stream` 会再次进入瀑布，`routing` WeakSet 防重入仍然必需且有效。
+- 新增一次性契约验证（脚本未入库，依赖本机安装路径）：真实 cordis `Context` + 安装包 `dsh-llm` 的 `markAgentLoopRequest` / `isAgentLoopRequest` + 假 LLM 适配器，9 项通过（等待 `llm` 注入后激活、真实 waterfall 重路由且只调用一次适配器、冻结 options 不被修改、`purpose` 放行、流错误透传与 WeakSet 清理、`enabled: false` 等）。
+- 记录一个与 `0.4.0-rc.1` 相关的细节：插件 `{ ...options, reasoningEffort }` 生成的新对象不是 `markAgentLoopRequest` 标记的同一对象，依赖该标记的 `dsh-session-title` 在新副本那次嵌套调用里会跳过；但它的监听器以 `{ prepend: true, global: true }` 注册并在 `next()` 之前处理原始（已标记）请求，正常挂载顺序下标题生成不受影响（详见 `docs/DETAIL.md`）。
+
+### 测试
+
+- `node --test "test/*.test.mjs"` 55 个测试全部通过（与 0.2.0 相同，未改判定或插件逻辑）。
+
 ## 0.2.0 — 2026-12-22
 
 这一版来自真实运行日志：首版把「看一下 / 看看」一律当作机械检索，导致「看一下近几年的运势」这类需要研判的请求被关了思考；同时缺少可离线调规则的命令。

@@ -87,6 +87,13 @@ Get-Content "$env:USERPROFILE\.dsh\think-router.jsonl" -Tail 5
 
 日志超过 `maxLogBytes`（默认 2 MB）会轮转成 `think-router.jsonl.1`。日志写失败绝不会影响模型调用。
 
+## 兼容性
+
+- **DSH**：`0.4.0-rc.1`（已验证）。`package.json` 的 `engines.dsh` 为 `^0.4.0-rc.1`：接受 0.4.0-rc.1 / 0.4.0 / 0.4.x，不接受 0.3.x 与 0.5.0。
+- **Node.js**：`>=22`（`engines.node`，测试在 v24.14.0 下通过）；零运行时依赖，纯 Host 插件，无构建步骤。
+- 插件只用到 Host 插件面：`inject: ['llm']`、`ctx.on('llm/stream', …)` waterfall、`GenerateOptions` 的 `provider / model / reasoningEffort / messages / purpose / sessionId`、`ctx.llm.stream(rerouted)` 重入与 `ctx.logger`。0.4.0-rc.1 上已对照安装包源码逐项核对，并用真实 cordis + 假 LLM 适配器做过 9 项契约验证：嵌套 `ctx.llm.stream` 仍会再次进入 `llm/stream` 瀑布，插件用 `WeakSet` 防重入；重路由生成的是 `{ ...options, reasoningEffort }` 新对象，不改原请求；`purpose` 非空、手动档位、非本地 provider/model 都原样放行。
+- 已知细节：0.4.0-rc.1 用 `markAgentLoopRequest`（WeakSet 身份标记）识别「由 agent loop 组装的请求」，重路由后的副本不带该标记；当前唯一消费方是会话标题生成，它以 `prepend` 监听器在原始请求上先运行，所以正常顺序下不受影响（见 `docs/DETAIL.md`）。若未来新增依赖该标记的 `llm/stream` 监听器，需要重新核对。
+
 ## 离线调参：`think-router` CLI
 
 仓库自带零依赖命令行，不调用模型、不改配置，只运行路由器规则或聚合日志：

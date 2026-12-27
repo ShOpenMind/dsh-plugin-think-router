@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-think-router",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "思考路由器：按每次请求的难度自动设置本地千问的 reasoning effort——简单任务关闭思考，难题才深度思考。",
   "type": "module",
   "author": {
@@ -56,7 +56,7 @@
     "test": "node --test \"test/*.test.mjs\""
   },
   "engines": {
-    "dsh": "^0.3.0-rc.1",
+    "dsh": "^0.4.0-rc.1",
     "node": ">=22"
   },
   "license": "MIT"
